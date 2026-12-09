@@ -24,10 +24,13 @@
   "postStartCommand": "/usr/local/libexec/devcontainer/on-container-start",
   "postAttachCommand": "/usr/local/libexec/devcontainer/on-container-attach",
   "waitFor": "postCreateCommand",
-  "dockerComposeFile": "compose.yaml",
-  "service": "workspace",
-  "workspaceFolder": "/workspaces/dreams",
-  "shutdownAction": "stopCompose",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "runArgs": [
+    "--net=host",
+    "--hostname=dreams"
+  ],
   "remoteEnv": {
     "OLLAMA_HOST": "http://localhost:11434",
     "AGENT_SLOT": "${localEnv:AGENT_SLOT:dynamic}",

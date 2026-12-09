@@ -1,11 +1,11 @@
-name: dreams-dev
+name: dreams
 services:
   db:
     image: postgres:17-bookworm
     environment:
       POSTGRES_DB: dreams
       POSTGRES_USER: dreams
-      POSTGRES_PASSWORD: ${DREAMS_DB_PASSWORD:?Set a URL-safe development password}
+      POSTGRES_PASSWORD: ${DREAMS_DB_PASSWORD:-dreams-local-db}
     ports:
       - "127.0.0.1:${DREAMS_DB_PORT:-55432}:5432"
     volumes:
@@ -15,5 +15,28 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://dreams:${DREAMS_DB_PASSWORD:-dreams-local-db}@db:5432/dreams
+      DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-DreamsAdminDemo!}
+      DEMO_MEMBER_PASSWORD: ${DEMO_MEMBER_PASSWORD:-DreamsMemberDemo!}
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 2s
+      retries: 30
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${DREAMS_WEB_PORT:-8080}:8080"
 volumes:
   postgres-data:

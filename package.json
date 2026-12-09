@@ -1,0 +1,13 @@
+{
+  "name": "dreams-task-tracker",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "build": "npm run build -w @dreams/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "vitest run"
+  },
+  "devDependencies": { "vitest": "5.1.2" }
+}

@@ -1,0 +1,31 @@
+name: dreams-dev
+services:
+  workspace:
+    build: .
+    hostname: dreams
+    network_mode: host
+    command: sleep infinity
+    volumes:
+      - ..:/workspaces/dreams
+    environment:
+      DATABASE_URL: postgresql://dreams:${DREAMS_DB_PASSWORD:?Set a URL-safe development password}@127.0.0.1:${DREAMS_DB_PORT:-55432}/dreams
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_DB: dreams
+      POSTGRES_USER: dreams
+      POSTGRES_PASSWORD: ${DREAMS_DB_PASSWORD:?Set a URL-safe development password}
+    ports:
+      - "127.0.0.1:${DREAMS_DB_PORT:-55432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -h, localhost, -U, dreams, -d, dreams]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  postgres-data:

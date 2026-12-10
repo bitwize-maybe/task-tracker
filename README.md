@@ -1,43 +1,66 @@
-# Dreams task tracker
+# Dreams — командный трекер задач
 
-A single shared Kanban board with account and role administration. Tasks have descriptions, assignees, reviewers, due dates and comments. Search and assignment filters are stored in the URL. Move cards by dragging or using the move controls; archive cards without losing their history of comments and assignments, then restore them to their original column.
+Выбран вариант 1 из [тестового задания](TT.pdf): небольшой веб-трекер с авторизацией, ролями участника и администратора, доской с колонками, HTTP API для задач и базой данных. Ниже описана версия с одной общей канбан-доской.
 
-## Run locally
+У карточки есть описание, исполнитель, проверяющий, срок и комментарии. Карточку можно создать, отредактировать, переместить перетаскиванием или кнопками, а затем архивировать. При восстановлении она возвращается в исходную колонку с историей комментариев и назначений. Поисковый запрос и фильтры по назначениям сохраняются в URL.
 
-Prerequisites: Docker Engine or Docker Desktop with the Compose v2 plugin, and internet access for images, npm packages and Prisma engine assets. Extract the archive, open the project directory and run:
+## Локальный запуск
+
+Заранее установите Docker Engine или Docker Desktop с плагином Compose v2. Для загрузки образов, npm-пакетов и компонентов Prisma нужен интернет. Распакуйте архив и выполните в каталоге проекта одну команду:
 
 ```sh
 docker compose up --build
 ```
 
-Compose builds the images, applies the database migration and seeds demo accounts before serving the app at `http://localhost:8080`. PostgreSQL data stays in a named volume when services stop. Demo accounts and workflow columns are seeded without resetting existing data.
+Compose собирает образы, применяет миграцию PostgreSQL и создаёт демонстрационные учётные записи и колонки, не сбрасывая существующие данные. Адрес приложения — `http://localhost:8080`. После остановки сервисов база остаётся в именованном томе.
 
-| Role | Email | Demo password |
+| Роль | Электронная почта | Демо-пароль |
 | --- | --- | --- |
-| Administrator | `admin@example.com` | `DreamsAdminDemo!` |
-| Member | `member@example.com` | `DreamsMemberDemo!` |
+| Администратор | `admin@example.com` | `DreamsAdminDemo!` |
+| Участник | `member@example.com` | `DreamsMemberDemo!` |
 
-These credentials are for a private local demo only. `.env.example` shows override variables for a fresh database. Changing seed passwords does not reset existing accounts. Browser and database ports bind to loopback. Do not expose this setup publicly; use private credentials and HTTPS with secure cookies for deployment.
+Эти данные предназначены только для локальной демонстрации. В `.env.example` перечислены настройки для новой базы; изменение начального пароля не меняет пароль существующей записи. Порты веб-приложения и базы привязаны к петлевому интерфейсу. Не публикуйте эту конфигурацию в интернете: для развёртывания нужны собственные учётные данные, HTTPS и cookie с флагом `Secure`.
 
-## Try it
+## Как проверить основные сценарии
 
-1. Sign in as Administrator. Open Users and create an account with the Member role. In Roles, create a custom role or edit Member permissions. Custom roles cannot open administration even when every task and comment permission is granted.
-2. Sign in as the member. Add a task in Backlog with a description, deadline and assignee. Move it to In Progress and add a comment in its detail drawer. Reload and verify the move and comment persisted.
-3. Archive the task and open Archive. Check that the task is read-only there, then restore it. Confirm the member cannot open `/admin/users`.
+1. Войдите как администратор. В разделе `Users` создайте пользователя с ролью `Member`. В разделе `Roles` создайте свою роль или измените права `Member`. Даже если выдать пользовательской роли все права на задачи и комментарии, доступ к администрированию не откроется.
+2. Войдите как участник. Создайте задачу в `Backlog`, укажите описание, срок и исполнителя. Отредактируйте описание, переместите задачу в `In Progress` и добавьте комментарий в боковой панели карточки. Обновите страницу: описание, колонка и комментарий должны сохраниться.
+3. Архивируйте задачу. Откройте `Archive`: карточку можно читать, но нельзя редактировать. Восстановите её и убедитесь, что она вернулась в `In Progress`. Попробуйте открыть `/admin/users`: участнику доступ запрещён.
 
-## Code and checks
+## Где искать код и документацию
 
-- `apps/web`: React, TypeScript, Vite, scoped CSS and native drag-and-drop.
-- `apps/server`: Fastify routes, session checks and permission enforcement.
-- `packages/shared` and `prisma`: API schemas and types, PostgreSQL schema, migrations and demo seeds.
-- `docs/architecture.md`: implementation and API contract. `PROMPTS.md` and `WORKLOG.md`: development records.
+| Путь | Содержимое |
+| --- | --- |
+| `apps/web` | Интерфейс: React, TypeScript, Vite, изолированные стили и нативное перетаскивание карточек. |
+| `apps/server` | HTTP-маршруты Fastify, проверка сессий и прав доступа. |
+| `packages/shared`, `prisma` | Общие схемы и типы API; схема PostgreSQL, миграции и начальные данные. |
+| [Описание архитектуры](docs/architecture.md) | Устройство приложения и контракт API. |
+| [Запросы к ИИ](PROMPTS.md), [журнал работы](WORKLOG.md) | Запросы в порядке отправки, этапы разработки, время и расход ресурсов. |
 
-For checks outside Docker, use Node.js 22.12 or later and run `npm ci`, `npm run db:generate -w @dreams/server`, then `npm test`, `npm run typecheck`, and `npm run build`. The development web server (`npm run dev -w @dreams/web`) proxies `/api` to port 3000.
+## Команды и результаты проверок
 
-The production frontend build, both workspace type checks, and 37 unit tests passed. The PostgreSQL migration ran on a disposable PostgreSQL 17 database and running the demo seed twice left exactly two users, two roles and five columns. Docker Compose and browser automation were not verified in this runtime.
+Для проверок без Docker нужен Node.js 22.12 или новее. Выполните в корне проекта:
 
-## Limits
+```sh
+npm ci
+npm run db:generate -w @dreams/server
+npm test
+npm run typecheck
+npm run build
+```
 
-The project targets a local demo, not public deployment. The dependency audit still flags Prisma tooling, Zod and esbuild. No activity timeline, labels, priorities, advanced filters, dark theme, role duplication or Markdown descriptions. The API supports permission-gated permanent deletion of archived tasks; the UI has no permanent-delete control. Refetching after writes replaces optimistic updates. Browser automation and same-field stale-write detection are not implemented.
+В режиме разработки `npm run dev -w @dreams/web` запускает веб-сервер, который проксирует запросы `/api` на порт 3000.
 
-The HTTP walkthrough also passed against the disposable PostgreSQL instance. To rerun it on a disposable Compose instance, set `DEMO_ADMIN_PASSWORD` and `DEMO_MEMBER_PASSWORD` to the seeded values and run `node tests/walkthrough.mjs --disposable http://127.0.0.1:8080/api`. The script creates test data and leaves its generated account deactivated.
+В описываемой версии прошли 37 модульных тестов, проверки типов клиента и сервера и сборка клиента для публикации. Миграцию применили к временной базе PostgreSQL 17. После двукратной загрузки начальных данных в базе осталось ровно два пользователя, две роли и пять колонок. HTTP-сценарии участника и администратора также прошли. Запуск через Docker Compose и работу в браузере в той среде не проверяли.
+
+Чтобы повторить HTTP-сценарии, используйте **только временный экземпляр** Compose. Задайте `DEMO_ADMIN_PASSWORD` и `DEMO_MEMBER_PASSWORD` равными паролям созданных демо-записей, затем выполните:
+
+```sh
+node tests/walkthrough.mjs --disposable http://127.0.0.1:8080/api
+```
+
+Сценарий создаёт тестовые данные и в конце деактивирует созданную им учётную запись.
+
+## Ограничения
+
+Проект рассчитан на локальную демонстрацию. Аудит зависимостей отметил предупреждения для инструментов Prisma, Zod и esbuild. Нет ленты событий, меток, приоритетов, расширенных фильтров, тёмной темы, копирования ролей и поддержки Markdown в описаниях задач. Окончательно удалить архивную задачу можно через API при наличии права; в интерфейсе такой кнопки нет. После записи клиент заново запрашивает данные. Одновременные изменения одного поля не выявляются. Автоматические браузерные тесты не реализованы.

@@ -5,3 +5,4 @@ coverage/
 *.zip
 playwright-report/
 test-results/
+WORKLOG.md

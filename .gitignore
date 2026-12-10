@@ -6,3 +6,7 @@ coverage/
 playwright-report/
 test-results/
 WORKLOG.md
+
+/WORKLOG.md
+/logs/
+/session.log

@@ -1,10 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { api, errorMessage } from '../../shared/api';
+import { api, errorMessage, projectPath } from '../../shared/api';
 import type { RoleSummary } from '../../shared/api';
 import Icon from '../../shared/Icon';
 
-export type AdminUser = { id: string; name: string; email: string; active: boolean; role: RoleSummary };
 export type AdminRole = RoleSummary & { description: string | null; permissions: string[]; userCount: number };
 
 export function useAdminData<T>(load: (signal: AbortSignal) => Promise<T>) {
@@ -34,15 +33,15 @@ export function useAdminData<T>(load: (signal: AbortSignal) => Promise<T>) {
   return { data, error, loading, reload };
 }
 
-export function getRoles(signal: AbortSignal) {
-  return api<AdminRole[]>('/admin/roles', { signal });
+export function getRoles(projectId: string, signal: AbortSignal) {
+  return api<AdminRole[]>(projectPath(projectId, '/roles'), { signal });
 }
 
 export function AdminHeader({ title, description, action, onAction, disabled }: {
   title: string; description: string; action: string; onAction: () => void; disabled?: boolean;
 }) {
   return <div className="dw-page-heading">
-    <div><span className="dw-eyebrow">ADMINISTRATION</span><h1>{title}</h1><p>{description}</p></div>
+    <div><span className="dw-eyebrow">PROJECT SETTINGS</span><h1>{title}</h1><p>{description}</p></div>
     <button type="button" className="dw-button dw-primary" onClick={onAction} disabled={disabled}><Icon name="plus" />{action}</button>
   </div>;
 }

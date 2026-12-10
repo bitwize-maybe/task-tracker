@@ -1,13 +1,13 @@
 import type { Permission } from './permissions.js';
 
-export type SystemRoleKey = 'administrator' | 'member' | null;
+export type SystemRoleKey = 'owner' | 'member' | null;
 export type UserRef = { id: string; name: string };
 export type RoleRef = { id: string; name: string; systemKey: SystemRoleKey };
-export type Session = {
-  user: UserRef & { email: string };
-  role: RoleRef;
-  permissions: Permission[];
-};
+export type Session = { user: UserRef & { email: string } };
+export type Project = { id: string; name: string };
+export type ProjectAccess = Project & { role: RoleRef; permissions: Permission[] };
+export type ProjectMember = { user: UserRef; role: RoleRef };
+export const defaultColumnNames = ['Backlog', 'To Do', 'In Progress', 'In Review', 'Done'] as const;
 export type Column = { id: string; name: string; position: number };
 export type Task = {
   id: string;

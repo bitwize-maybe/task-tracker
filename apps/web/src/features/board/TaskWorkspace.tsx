@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import type { DragEvent } from 'react';
+import { projectPath } from '../../shared/api';
 import { moveTask } from './api';
 import type { BoardProps, Column, Task, UserRef } from './api';
 import CreateTask from './CreateTask';
@@ -11,19 +12,22 @@ import './board.css';
 
 type Drop = { columnId: string; cardId?: string; edge?: 'before' | 'after' };
 
-export default function TaskWorkspace({ session, archived }: BoardProps & { archived: boolean }) {
-  const can = (permission: string) => session.permissions.includes(permission);
+export default function TaskWorkspace({ session, project, archived, mine }: BoardProps & { archived: boolean }) {
+  const can = (permission: string) => project.permissions.includes(permission);
   const readable = can('task.read');
   const movable = !archived && can('task.move');
   const creatable = !archived && can('task.create');
-  const { filters, update } = useFilters();
+  const { filters: queryFilters, update } = useFilters();
+  const filters = mine ? { ...queryFilters, assigneeId: session.user.id } : queryFilters;
+  const title = archived ? 'Archive' : mine ? 'My tasks' : 'Board';
   const filtered = Boolean(filters.q.trim() || filters.assigneeId || filters.reviewerId);
+  const resettable = Boolean(queryFilters.q || queryFilters.reviewerId || (!mine && queryFilters.assigneeId));
   const [revision, setRevision] = useState(0);
   const refresh = () => setRevision((value) => value + 1);
   const action = useAction(refresh);
-  const columnResult = useResource<Column[]>(readable ? '/columns' : null);
-  const userResult = useResource<UserRef[]>(readable ? '/users' : null);
-  const taskResult = useResource<Task[]>(readable ? listPath(archived, filters) : null, revision);
+  const columnResult = useResource<Column[]>(readable ? projectPath(project.id, '/columns') : null);
+  const userResult = useResource<UserRef[]>(readable ? projectPath(project.id, '/users') : null);
+  const taskResult = useResource<Task[]>(readable ? projectPath(project.id, listPath(archived, filters)) : null, revision);
   const columns = [...(columnResult.data ?? [])].sort((a, b) => a.position - b.position);
   const users = userResult.data ?? [];
   const tasks = taskResult.data ?? [];
@@ -79,34 +83,34 @@ export default function TaskWorkspace({ session, archived }: BoardProps & { arch
     const anchor = remaining.findIndex((task) => task.id === next.cardId);
     const index = filtered ? undefined : anchor < 0 ? remaining.length : anchor + (next.edge === 'after' ? 1 : 0);
     if (source.columnId === columnId && index === cards.findIndex((task) => task.id === source.id)) return;
-    void action.run(() => moveTask(source.id, columnId, index));
+    void action.run(() => moveTask(project.id, source.id, columnId, index));
   }
 
-  if (!readable) return <section className="tt-surface tt-workspace"><h1>{archived ? 'Archive' : 'Board'}</h1><p>You do not have permission to view tasks.</p></section>;
+  if (!readable) return <section className="tt-surface tt-workspace"><h1>{title}</h1><p>You do not have permission to view tasks.</p></section>;
 
   return (
     <section className="tt-surface tt-workspace">
       <header className="tt-page-header">
         <p className="tt-kicker">Team workspace / {archived ? 'Records' : 'Workflow'}</p>
-        <h1>{archived ? 'Archive' : 'Board'}</h1>
-        <p>{archived ? 'Browse past work and restore tasks to their original column.' : 'Track work from backlog to done.'}</p>
+        <h1>{title}</h1>
+        <p>{archived ? 'Browse past work and restore tasks to their original column.' : mine ? 'Track tasks assigned to you.' : 'Track work from backlog to done.'}</p>
       </header>
       <div className="tt-toolbar" aria-label="Task filters">
         <label className="tt-field tt-search">
           <span>Search tasks</span>
           <input type="search" value={filters.q} placeholder="Number, title or description" onChange={(event) => update({ q: event.target.value })} />
         </label>
-        <PersonField label="Assignee" users={users} value={filters.assigneeId} empty="All assignees" onChange={(assigneeId) => update({ assigneeId })} current={filters.assigneeId === session.user.id ? session.user : null} />
+        {!mine && <PersonField label="Assignee" users={users} value={filters.assigneeId} empty="All assignees" onChange={(assigneeId) => update({ assigneeId })} current={filters.assigneeId === session.user.id ? session.user : null} />}
         <PersonField label="Reviewer" users={users} value={filters.reviewerId} empty="All reviewers" onChange={(reviewerId) => update({ reviewerId })} />
-        <button type="button" aria-pressed={filters.assigneeId === session.user.id} onClick={() => update({ assigneeId: filters.assigneeId === session.user.id ? '' : session.user.id })}>My tasks</button>
-        <button type="button" disabled={!filters.q && !filtered} onClick={() => update(emptyFilters)}>Reset filters</button>
+        {!mine && <button type="button" aria-pressed={filters.assigneeId === session.user.id} onClick={() => update({ assigneeId: filters.assigneeId === session.user.id ? '' : session.user.id })}>My tasks</button>}
+        <button type="button" disabled={!resettable} onClick={() => update(emptyFilters)}>Reset filters</button>
       </div>
       {userResult.error && <p className="tt-error" role="alert">Could not load the user directory: {userResult.error}</p>}
       {columnResult.error && <p className="tt-error" role="alert">Could not load columns: {columnResult.error}</p>}
       {taskResult.error && <p className="tt-error" role="alert">{taskResult.error} <button type="button" onClick={refresh}>Retry</button></p>}
       {action.error && <p className="tt-error" role="alert">{action.error}</p>}
       {(taskResult.loading || columnResult.loading || action.busy) && <p className="tt-muted tt-status" role="status">{action.busy ? 'Saving changes...' : 'Loading tasks...'}</p>}
-      {filtered && movable && <p className="tt-muted tt-status">Clear filters to change the order within a column.</p>}
+      {filtered && movable && <p className="tt-muted tt-status">{mine ? 'Open the full Board to change the order within a column.' : 'Clear filters to change the order within a column.'}</p>}
       {taskResult.data?.length === 0 && !taskResult.loading && (archived || filtered) && <p className="tt-empty">{filtered ? 'No tasks match these filters.' : 'No archived tasks yet.'}</p>}
       {archived ? (
         <ul className="tt-archive-list">
@@ -135,7 +139,7 @@ export default function TaskWorkspace({ session, archived }: BoardProps & { arch
                         index,
                         count: cards.length,
                         reorder: !filtered,
-                        move: (columnId, position) => { void action.run(() => moveTask(task.id, columnId, position)); },
+                        move: (columnId, position) => { void action.run(() => moveTask(project.id, task.id, columnId, position)); },
                         start: (event) => startDrag(event, task),
                         end: endDrag,
                       } : undefined} />
@@ -143,14 +147,14 @@ export default function TaskWorkspace({ session, archived }: BoardProps & { arch
                 </ul>
                 {!cards.length && taskResult.data && !taskResult.loading && <p className="tt-empty">{filtered ? 'No matching tasks' : 'No tasks yet'}</p>}
                 {creatable && (creating === column.id ? (
-                  <CreateTask key={column.id} session={session} column={column} users={users} action={action} onClose={() => setCreating(undefined)} />
+                  <CreateTask key={column.id} project={project} column={column} users={users} action={action} onClose={() => setCreating(undefined)} />
                 ) : <button type="button" className="tt-add" disabled={action.busy} onClick={() => { action.clearError(); setCreating(column.id); }}>+ Add task<span className="tt-visually-hidden"> to {column.name}</span></button>)}
               </section>
             );
           })}
         </div>
       )}
-      {selected && <TaskDrawer key={selected} id={selected} session={session} archived={archived} columns={columns} users={users} onClose={() => setSelected(undefined)} onChange={refresh} />}
+      {selected && <TaskDrawer key={selected} id={selected} session={session} project={project} archived={archived} columns={columns} users={users} onClose={() => setSelected(undefined)} onChange={refresh} />}
     </section>
   );
 }

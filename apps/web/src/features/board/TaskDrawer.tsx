@@ -1,15 +1,18 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { api, moveTask, taskPath } from './api';
-import type { Column, Session, Task, UserRef } from './api';
+import { api } from '../../shared/api';
+import type { ProjectAccess, Session } from '../../shared/api';
+import { moveTask, taskPath } from './api';
+import type { Column, Task, UserRef } from './api';
 import Comments from './Comments';
 import { AssignmentField, calendarDate, isOverdue, TaskFields, timestamp } from './fields';
 import { useAction, useResource } from './useBoard';
 
 type TaskDetails = { title: string; description: string; dueDate: string };
 
-export default function TaskDrawer({ id, session, archived, columns, users, onClose, onChange }: {
+export default function TaskDrawer({ id, session, project, archived, columns, users, onClose, onChange }: {
   id: string;
   session: Session;
+  project: ProjectAccess;
   archived: boolean;
   columns: Column[];
   users: UserRef[];
@@ -20,12 +23,12 @@ export default function TaskDrawer({ id, session, archived, columns, users, onCl
   const heading = useId();
   const [revision, setRevision] = useState(0);
   const [edit, setEdit] = useState<{ initial: TaskDetails; draft: TaskDetails } | null>(null);
-  const path = taskPath(id);
+  const path = taskPath(project.id, id);
   const result = useResource<Task>(path, revision);
   const action = useAction(() => { setRevision((value) => value + 1); onChange(); });
   const task = result.data;
   const readOnly = archived || Boolean(task?.archivedAt);
-  const can = (permission: string) => !readOnly && session.permissions.includes(permission);
+  const can = (permission: string) => !readOnly && project.permissions.includes(permission);
 
   useEffect(() => {
     const node = dialog.current;
@@ -97,7 +100,7 @@ export default function TaskDrawer({ id, session, archived, columns, users, onCl
                 {can('task.move') && columns.length > 1 && (
                   <label className="tt-field">
                     <span>Move to column</span>
-                    <select value={task.columnId} disabled={action.busy || result.loading} onChange={(event) => { const columnId = event.target.value; void action.run(() => moveTask(id, columnId)); }}>
+                    <select value={task.columnId} disabled={action.busy || result.loading} onChange={(event) => { const columnId = event.target.value; void action.run(() => moveTask(project.id, id, columnId)); }}>
                       {columns.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
                     </select>
                   </label>
@@ -107,10 +110,10 @@ export default function TaskDrawer({ id, session, archived, columns, users, onCl
             {can('task.archive') && <button type="button" disabled={action.busy} onClick={async () => {
               if (await action.run(() => api(`${path}/archive`, { method: 'POST' }))) onClose();
             }}>Archive task</button>}
-            {readOnly && task.archivedAt && session.permissions.includes('task.restore') && <button type="button" className="tt-primary" disabled={action.busy} onClick={async () => {
+            {readOnly && task.archivedAt && project.permissions.includes('task.restore') && <button type="button" className="tt-primary" disabled={action.busy} onClick={async () => {
               if (await action.run(() => api(`${path}/restore`, { method: 'POST' }))) onClose();
             }}>Restore task</button>}
-            <Comments taskId={id} session={session} readOnly={readOnly} action={action} revision={revision} onRetry={() => setRevision((value) => value + 1)} />
+            <Comments taskId={id} session={session} project={project} readOnly={readOnly} action={action} revision={revision} onRetry={() => setRevision((value) => value + 1)} />
           </>
         )}
       </div>

@@ -10,7 +10,15 @@ const name = z.string().trim().min(1).max(100);
 const dueDate = z.string().date().refine((date) => !date.startsWith('0000-')).nullable();
 
 export const paramsSchema = z.object({ id }).strict();
+export const projectParamsSchema = z.object({ projectId: id }).strict();
+export const projectEntityParamsSchema = projectParamsSchema.extend({ id });
+export const projectMemberParamsSchema = projectParamsSchema.extend({ userId: id });
+export const createProjectSchema = z.object({ name }).strict();
+export const userSearchSchema = z.object({ q: name }).strict();
+export const addMemberSchema = z.object({ userId: id, roleId: id }).strict();
+export const updateMemberSchema = z.object({ roleId: id }).strict();
 export const loginSchema = z.object({ email, password: z.string().min(1).max(128) }).strict();
+export const signupSchema = z.object({ name, email, password }).strict();
 export const taskFilterSchema = z.object({
   archive: z.enum(['active', 'archived']).default('active'),
   q: z.string().trim().max(200).optional(),

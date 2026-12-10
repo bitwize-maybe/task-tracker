@@ -18,7 +18,7 @@ export function parse<Schema extends ZodTypeAny>(schema: Schema, input: unknown)
 }
 
 export function requestId(request: FastifyRequest) {
-  return parse(paramsSchema, request.params).id;
+  return parse(paramsSchema, { id: (request.params as { id?: string }).id }).id;
 }
 
 export function notFound(resource: string): never {

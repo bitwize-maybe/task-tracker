@@ -1,16 +1,28 @@
 export type RoleSummary = {
   id: string;
   name: string;
-  systemKey: 'administrator' | 'member' | null;
+  systemKey: 'owner' | 'member' | null;
 };
 
+export type UserRef = { id: string; name: string };
+
 export type Session = {
-  user: { id: string; name: string; email: string };
+  user: UserRef & { email: string };
+};
+
+export type ProjectAccess = {
+  id: string;
+  name: string;
   role: RoleSummary;
   permissions: string[];
 };
 
+export function projectPath(projectId: string, path = '') {
+  return `/projects/${encodeURIComponent(projectId)}${path}`;
+}
+
 export const authErrorEvent = 'dreams:auth-error';
+export type AuthFailure = { status: 401 | 403; path: string };
 
 export class ApiError extends Error {
   constructor(message: string, public readonly status: number, public readonly code?: string) {
@@ -36,7 +48,7 @@ export async function api<T>(path: string, options: {
   });
 
   if (!options.signal?.aborted && !path.startsWith('/auth/') && (response.status === 401 || response.status === 403)) {
-    window.dispatchEvent(new CustomEvent<number>(authErrorEvent, { detail: response.status }));
+    window.dispatchEvent(new CustomEvent<AuthFailure>(authErrorEvent, { detail: { status: response.status, path } }));
   }
 
   const content = response.headers.get('content-type')?.includes('application/json')

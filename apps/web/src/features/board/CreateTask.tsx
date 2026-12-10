@@ -1,21 +1,22 @@
 import { useState } from 'react';
-import { api } from './api';
-import type { Column, Session, UserRef } from './api';
+import { api, projectPath } from '../../shared/api';
+import type { ProjectAccess } from '../../shared/api';
+import type { Column, UserRef } from './api';
 import { PersonField, TaskFields } from './fields';
 import type { Action } from './useBoard';
 
-export default function CreateTask({ column, users, session, action, onClose }: {
+export default function CreateTask({ column, users, project, action, onClose }: {
   column: Column;
   users: UserRef[];
-  session: Session;
+  project: ProjectAccess;
   action: Action;
   onClose: () => void;
 }) {
   const [values, setValues] = useState({ title: '', description: '', dueDate: '' });
   const [assigneeId, setAssigneeId] = useState('');
   const [reviewerId, setReviewerId] = useState('');
-  const assign = session.permissions.includes('task.assign');
-  const review = session.permissions.includes('task.assign_reviewer');
+  const assign = project.permissions.includes('task.assign');
+  const review = project.permissions.includes('task.assign_reviewer');
 
   return (
     <form className="tt-create tt-form" aria-label={`Add task to ${column.name}`} onSubmit={async (event) => {
@@ -23,7 +24,7 @@ export default function CreateTask({ column, users, session, action, onClose }: 
       const title = values.title.trim();
       const description = values.description.trim();
       if (!title) return;
-      if (await action.run(() => api('/tasks', { method: 'POST', body: {
+      if (await action.run(() => api(projectPath(project.id, '/tasks'), { method: 'POST', body: {
         title,
         columnId: column.id,
         ...(description && { description }),

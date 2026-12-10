@@ -1,23 +1,26 @@
 import { useState } from 'react';
-import { api, taskPath } from './api';
-import type { Comment, Session } from './api';
+import { api, projectPath } from '../../shared/api';
+import type { ProjectAccess, Session } from '../../shared/api';
+import { taskPath } from './api';
+import type { Comment } from './api';
 import { timestamp } from './fields';
 import { useResource } from './useBoard';
 import type { Action } from './useBoard';
 
-export default function Comments({ taskId, session, readOnly, action, revision, onRetry }: {
+export default function Comments({ taskId, session, project, readOnly, action, revision, onRetry }: {
   taskId: string;
   session: Session;
+  project: ProjectAccess;
   readOnly: boolean;
   action: Action;
   revision: number;
   onRetry: () => void;
 }) {
-  const path = `${taskPath(taskId)}/comments`;
+  const path = `${taskPath(project.id, taskId)}/comments`;
   const result = useResource<Comment[]>(path, revision);
   const [draft, setDraft] = useState('');
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
-  const can = (permission: string) => !readOnly && session.permissions.includes(permission);
+  const can = (permission: string) => !readOnly && project.permissions.includes(permission);
 
   return (
     <section className="tt-comments">
@@ -29,7 +32,7 @@ export default function Comments({ taskId, session, readOnly, action, revision, 
         const own = comment.author.id === session.user.id;
         const canEdit = own && can('comment.update_own');
         const canDelete = can('comment.delete_any') || (own && can('comment.delete_own'));
-        const commentPath = `/comments/${encodeURIComponent(comment.id)}`;
+        const commentPath = projectPath(project.id, `/comments/${encodeURIComponent(comment.id)}`);
         return (
           <article className="tt-comment" key={comment.id}>
             <header><strong>{comment.author.name}</strong> <time dateTime={comment.createdAt}>{timestamp(comment.createdAt)}</time>{comment.editedAt && <span> (edited)</span>}</header>

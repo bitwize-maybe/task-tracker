@@ -1,4 +1,5 @@
-import { memberPermissions } from '../packages/shared/src/permissions.js';
+import { defaultColumnNames } from '../packages/shared/src/types.js';
+import { memberPermissions, permissionKeys } from '../packages/shared/src/permissions.js';
 import { prisma } from '../apps/server/src/database/client.js';
 import { hashPassword } from '../apps/server/src/modules/auth.js';
 
@@ -17,26 +18,45 @@ async function seed() {
   const memberHash = await hashPassword(memberPassword);
 
   await prisma.$transaction(async (tx) => {
-    const administrator = await tx.role.upsert({
-      where: { systemKey: 'administrator' }, update: {},
-      create: { systemKey: 'administrator', name: 'Administrator', description: 'Full task and comment access and exclusive administration access.' },
+    const projectId = 'demo-project';
+    const ownerId = 'demo-administrator';
+    const memberId = 'demo-member';
+    await tx.project.upsert({
+      where: { id: projectId }, update: {}, create: { id: projectId, name: 'Demo Project' },
+    });
+    const owner = await tx.role.upsert({
+      where: { projectId_systemKey: { projectId, systemKey: 'owner' } }, update: {},
+      create: {
+        projectId, systemKey: 'owner', name: 'Owner',
+        permissions: { create: permissionKeys.map((key) => ({ key })) },
+      },
     });
     const member = await tx.role.upsert({
-      where: { systemKey: 'member' }, update: {},
+      where: { projectId_systemKey: { projectId, systemKey: 'member' } }, update: {},
       create: {
-        systemKey: 'member', name: 'Member', description: 'Default team access to tasks and comments.',
+        projectId, systemKey: 'member', name: 'Member',
         permissions: { create: memberPermissions.map((key) => ({ key })) },
       },
     });
 
-    const accounts = [
-      { id: 'demo-administrator', name: 'Demo Administrator', email: 'admin@example.com', passwordHash: adminHash, roleId: administrator.id },
-      { id: 'demo-member', name: 'Demo Member', email: 'member@example.com', passwordHash: memberHash, roleId: member.id },
-    ];
-    await tx.user.createMany({ data: accounts, skipDuplicates: true });
-
-    const columns = ['Backlog', 'To Do', 'In Progress', 'In Review', 'Done'];
-    await tx.column.createMany({ data: columns.map((name, position) => ({ name, position })), skipDuplicates: true });
+    await tx.user.createMany({
+      data: [
+        { id: ownerId, name: 'Demo Administrator', email: 'admin@example.com', passwordHash: adminHash },
+        { id: memberId, name: 'Demo Member', email: 'member@example.com', passwordHash: memberHash },
+      ],
+      skipDuplicates: true,
+    });
+    await tx.membership.createMany({
+      data: [
+        { projectId, userId: ownerId, roleId: owner.id },
+        { projectId, userId: memberId, roleId: member.id },
+      ],
+      skipDuplicates: true,
+    });
+    await tx.column.createMany({
+      data: defaultColumnNames.map((name, position) => ({ projectId, name, position })),
+      skipDuplicates: true,
+    });
   });
 }
 

@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import type { FormEvent } from 'react';
-import { api, errorMessage } from '../../shared/api';
+import { api, errorMessage, projectPath } from '../../shared/api';
 import { AdminEditor, AdminFeedback, AdminHeader, getRoles, useAdminData } from './admin';
 import type { AdminRole } from './admin';
 
@@ -22,13 +22,14 @@ const permissionLabels: Record<string, string> = {
 
 type Editor = { kind: 'create' } | { kind: 'view' | 'edit' | 'delete'; role: AdminRole };
 
-async function getRolesAndPermissions(signal: AbortSignal) {
-  const [roles, permissions] = await Promise.all([getRoles(signal), api<string[]>('/admin/permissions', { signal })]);
+async function getRolesAndPermissions(projectId: string, signal: AbortSignal) {
+  const [roles, permissions] = await Promise.all([getRoles(projectId, signal), api<string[]>(projectPath(projectId, '/permissions'), { signal })]);
   return { roles, permissions };
 }
 
-export function AdminRoles({ onChange }: { onChange: () => Promise<void> }) {
-  const { data, error, loading, reload } = useAdminData(getRolesAndPermissions);
+export function AdminRoles({ projectId, onChange }: { projectId: string; onChange: () => void }) {
+  const load = useCallback((signal: AbortSignal) => getRolesAndPermissions(projectId, signal), [projectId]);
+  const { data, error, loading, reload } = useAdminData(load);
   const [editor, setEditor] = useState<Editor>();
   const [notice, setNotice] = useState('');
 
@@ -41,23 +42,23 @@ export function AdminRoles({ onChange }: { onChange: () => Promise<void> }) {
     setEditor(undefined);
     setNotice(message);
     reload();
-    void onChange();
+    onChange();
   }
 
   return <section className="dw-page dw-controls">
     <AdminHeader title="Roles" description="Choose what each role can do with tasks and comments." action="New role" onAction={() => open({ kind: 'create' })} disabled={!data || !!editor} />
     <AdminFeedback error={error} notice={notice} loading={loading} reload={reload} />
-    {editor && data && <RoleEditor editor={editor} catalog={data.permissions} onClose={() => setEditor(undefined)} onSave={saved} />}
+    {editor && data && <RoleEditor projectId={projectId} editor={editor} catalog={data.permissions} onClose={() => setEditor(undefined)} onSave={saved} />}
     {data && <div className="dw-panel dw-table-scroll">
       <table className="dw-table">
-        <caption className="dw-sr-only">Workspace roles</caption>
-        <thead><tr><th scope="col">Role</th><th scope="col">Users</th><th scope="col">Permissions</th><th scope="col">Actions</th></tr></thead>
+        <caption className="dw-sr-only">Project roles</caption>
+        <thead><tr><th scope="col">Role</th><th scope="col">Members</th><th scope="col">Permissions</th><th scope="col">Actions</th></tr></thead>
         <tbody>{data.roles.map(role => <tr key={role.id}>
           <th scope="row"><div className="dw-role-name"><strong>{role.name}</strong><span className="dw-pill">{role.systemKey ? 'Built-in' : 'Custom'}</span></div><small>{role.description || 'No description'}</small></th>
           <td>{role.userCount}</td>
-          <td>{role.systemKey === 'administrator' ? 'All' : role.permissions.length}</td>
+          <td>{role.systemKey === 'owner' ? 'All' : role.permissions.length}</td>
           <td><div className="dw-row-actions">
-            {role.systemKey === 'administrator' ? <button type="button" className="dw-button" aria-label={`View ${role.name}`} disabled={!!editor} onClick={() => open({ kind: 'view', role })}>View</button> : <button type="button" className="dw-button" aria-label={`Edit ${role.name}`} disabled={!!editor} onClick={() => open({ kind: 'edit', role })}>Edit</button>}
+            {role.systemKey === 'owner' ? <button type="button" className="dw-button" aria-label={`View ${role.name}`} disabled={!!editor} onClick={() => open({ kind: 'view', role })}>View</button> : <button type="button" className="dw-button" aria-label={`Edit ${role.name}`} disabled={!!editor} onClick={() => open({ kind: 'edit', role })}>Edit</button>}
             {role.systemKey === null && role.userCount === 0 && <button type="button" className="dw-button" aria-label={`Delete ${role.name}`} disabled={!!editor} onClick={() => open({ kind: 'delete', role })}>Delete</button>}
           </div></td>
         </tr>)}</tbody>
@@ -67,8 +68,8 @@ export function AdminRoles({ onChange }: { onChange: () => Promise<void> }) {
   </section>;
 }
 
-function RoleEditor({ editor, catalog, onClose, onSave }: {
-  editor: Editor; catalog: string[]; onClose: () => void; onSave: (message: string) => void;
+function RoleEditor({ projectId, editor, catalog, onClose, onSave }: {
+  projectId: string; editor: Editor; catalog: string[]; onClose: () => void; onSave: (message: string) => void;
 }) {
   const role = editor.kind === 'create' ? undefined : editor.role;
   const [pending, setPending] = useState(false);
@@ -84,7 +85,7 @@ function RoleEditor({ editor, catalog, onClose, onSave }: {
     setError('');
     try {
       if (editor.kind === 'delete') {
-        await api(`/admin/roles/${encodeURIComponent(editor.role.id)}`, { method: 'DELETE' });
+        await api(projectPath(projectId, `/roles/${encodeURIComponent(editor.role.id)}`), { method: 'DELETE' });
         onSave('Role deleted.');
         return;
       }
@@ -95,7 +96,7 @@ function RoleEditor({ editor, catalog, onClose, onSave }: {
       }
       const description = String(form.get('description') ?? '').trim();
       const permissions = form.getAll('permissions').map(String);
-      await api(role ? `/admin/roles/${encodeURIComponent(role.id)}` : '/admin/roles', { method: role ? 'PATCH' : 'POST', body: { name, description, permissions } });
+      await api(projectPath(projectId, role ? `/roles/${encodeURIComponent(role.id)}` : '/roles'), { method: role ? 'PATCH' : 'POST', body: { name, description, permissions } });
       onSave(role ? 'Role updated.' : 'Role created.');
     } catch (failure) {
       setError(errorMessage(failure));
@@ -104,7 +105,7 @@ function RoleEditor({ editor, catalog, onClose, onSave }: {
     }
   }
 
-  return <AdminEditor title={deleting ? 'Delete role' : readOnly ? role!.name : role ? 'Edit role' : 'New role'} caption={readOnly ? 'The built-in Administrator role has full access and cannot be changed.' : undefined} onClose={onClose} pending={pending}>
+  return <AdminEditor title={deleting ? 'Delete role' : readOnly ? role!.name : role ? 'Edit role' : 'New role'} caption={readOnly ? 'The built-in Owner role has full access and cannot be changed.' : undefined} onClose={onClose} pending={pending}>
     <form onSubmit={submit}>
       {error && <div role="alert" className="dw-alert">{error}</div>}
       <fieldset disabled={pending} className="dw-stack">

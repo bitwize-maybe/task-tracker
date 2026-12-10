@@ -1,29 +1,17 @@
 import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import type { FastifyRequest } from 'fastify';
-import { permissionKeys, type Permission, type Session, type RoleRef } from '@dreams/shared';
-import { forbidden, HttpError } from '../http.js';
+import type { Session } from '@dreams/shared';
+import { HttpError } from '../http.js';
 
 export const sessionCookie = 'dreams_session';
 export const sessionSeconds = 7 * 24 * 60 * 60;
 export const roleRefSelect = { id: true, name: true, systemKey: true } as const;
 export const userRefSelect = { id: true, name: true } as const;
-export const actorSelect = {
-  id: true,
-  name: true,
-  email: true,
-  role: { select: { ...roleRefSelect, permissions: { select: { key: true } } } },
-} satisfies Prisma.UserSelect;
+export const actorSelect = { ...userRefSelect, email: true } satisfies Prisma.UserSelect;
 
-export function effectivePermissions(role: Pick<RoleRef, 'systemKey'> & { permissions: { key: string }[] }): Permission[] {
-  if (role.systemKey === 'administrator') return [...permissionKeys];
-  const granted = new Set(role.permissions.map(({ key }) => key));
-  return permissionKeys.filter((key) => granted.has(key));
-}
-
-export function sessionFor(actor: Prisma.UserGetPayload<{ select: typeof actorSelect }>): Session {
-  const { id, name, email, role: { permissions, ...role } } = actor;
-  return { user: { id, name, email }, role, permissions: effectivePermissions({ ...role, permissions }) };
+export function sessionFor(user: Prisma.UserGetPayload<{ select: typeof actorSelect }>): Session {
+  return { user };
 }
 
 export function hashToken(token: string) {
@@ -43,14 +31,4 @@ export async function requireSession(db: Prisma.TransactionClient, request: Fast
   }) : null;
   if (!session) throw new HttpError(401, 'UNAUTHENTICATED', 'Sign in to continue.');
   return sessionFor(session.user);
-}
-
-export function requirePermission(session: Session, ...permissions: Permission[]) {
-  if (!session.permissions.includes('task.read') || !permissions.every((permission) => session.permissions.includes(permission))) forbidden();
-}
-
-export async function requireAdministrator(db: Prisma.TransactionClient, request: FastifyRequest) {
-  const session = await requireSession(db, request);
-  if (session.role.systemKey !== 'administrator') forbidden('Administrator access is required.');
-  return session;
 }

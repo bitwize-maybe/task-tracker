@@ -8,17 +8,32 @@ datasource db {
 }
 
 enum SystemRoleKey {
-  administrator
+  owner
   member
+}
+
+model Project {
+  id          String       @id @default(cuid())
+  name        String
+  memberships Membership[]
+  roles       Role[]
+  columns     Column[]
+  tasks       Task[]
 }
 
 model Role {
   id          String           @id @default(cuid())
-  name        String           @unique
-  systemKey   SystemRoleKey?   @unique
+  projectId   String
+  name        String
+  systemKey   SystemRoleKey?
   description String           @default("")
-  users       User[]
+  project     Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  memberships Membership[]
   permissions RolePermission[]
+
+  @@unique([projectId, id])
+  @@unique([projectId, name])
+  @@unique([projectId, systemKey])
 }
 
 model RolePermission {
@@ -35,15 +50,27 @@ model User {
   email        String    @unique
   passwordHash String
   active       Boolean   @default(true)
-  roleId       String
-  role         Role      @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  memberships  Membership[]
   sessions     Session[]
   reported     Task[]    @relation("TaskReporter")
   assigned     Task[]    @relation("TaskAssignee")
   reviewing    Task[]    @relation("TaskReviewer")
   comments     Comment[]
 
-  @@index([roleId, active])
+  @@index([name])
+}
+
+model Membership {
+  projectId String
+  userId    String
+  roleId    String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      Role    @relation(fields: [projectId, roleId], references: [projectId, id], onDelete: NoAction)
+
+  @@id([projectId, userId])
+  @@index([userId])
+  @@index([projectId, roleId])
 }
 
 model Session {
@@ -57,14 +84,21 @@ model Session {
 }
 
 model Column {
-  id       String @id @default(cuid())
-  name     String @unique
-  position Int    @unique
-  tasks    Task[]
+  id        String  @id @default(cuid())
+  projectId String
+  name      String
+  position  Int
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks     Task[]
+
+  @@unique([projectId, id])
+  @@unique([projectId, name])
+  @@unique([projectId, position])
 }
 
 model Task {
   id          String    @id @default(cuid())
+  projectId   String
   number      Int       @unique @default(autoincrement())
   title       String
   description String    @default("")
@@ -77,13 +111,14 @@ model Task {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   archivedAt  DateTime?
-  column      Column    @relation(fields: [columnId], references: [id], onDelete: Restrict)
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  column      Column    @relation(fields: [projectId, columnId], references: [projectId, id], onDelete: NoAction)
   reporter    User      @relation("TaskReporter", fields: [reporterId], references: [id], onDelete: Restrict)
   assignee    User?     @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: Restrict)
   reviewer    User?     @relation("TaskReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
   comments    Comment[]
 
-  @@index([columnId, archivedAt, position])
+  @@index([projectId, columnId, archivedAt, position])
   @@index([assigneeId])
   @@index([reviewerId])
 }
